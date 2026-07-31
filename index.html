@@ -1,0 +1,1592 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Снять одежду — вырезание вещей с персонажа</title>
+<style>
+:root{
+  --ink:#14181E; --panel:#1D232B; --panel2:#242C36; --line:#313B47;
+  --text:#DCE3EB; --muted:#8492A2; --chalk:#F2C14E; --warn:#E4675B;
+  --ui:ui-sans-serif,system-ui,"Segoe UI",Roboto,Inter,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--ink);color:var(--text);font-family:var(--ui);
+  font-size:14px;overflow:hidden}
+button,input,select{font-family:inherit;font-size:inherit;color:inherit}
+
+.lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.15em;
+  color:var(--muted);display:block;margin:0 0 7px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* ---------- каркас ---------- */
+#app{display:grid;grid-template-columns:252px 1fr 296px;
+  grid-template-rows:52px 1fr;height:100vh}
+header{grid-column:1/-1;display:flex;align-items:center;gap:14px;
+  padding:0 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:14px;font-weight:600;letter-spacing:.02em}
+header .tag{font-size:10.5px;text-transform:uppercase;letter-spacing:.15em;
+  color:var(--chalk);border:1px solid rgba(242,193,78,.35);
+  padding:3px 8px;border-radius:2px}
+header .sp{flex:1}
+header .hint{color:var(--muted);font-size:12.5px}
+
+aside{background:var(--panel);border-right:1px solid var(--line);
+  overflow-y:auto;padding:16px 14px 40px}
+#rail{border-right:0;border-left:1px solid var(--line);
+  background:var(--panel);
+  background-image:repeating-linear-gradient(to bottom,
+    rgba(255,255,255,.028) 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(to right,
+    rgba(255,255,255,.028) 0 1px, transparent 1px 26px)}
+
+/* ---------- инструменты ---------- */
+.grp{margin-bottom:20px}
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.tool{display:flex;flex-direction:column;align-items:center;gap:5px;
+  padding:9px 2px 7px;background:var(--panel2);border:1px solid var(--line);
+  border-radius:3px;cursor:pointer;transition:.12s}
+.tool svg{width:19px;height:19px;stroke:currentColor;fill:none;
+  stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tool span{font-size:10.5px;letter-spacing:.01em}
+.tool:hover{border-color:#465264}
+.tool[aria-pressed=true]{background:rgba(242,193,78,.13);
+  border-color:var(--chalk);color:var(--chalk)}
+
+.row{display:flex;align-items:center;gap:10px;margin-bottom:11px}
+.row .lbl{margin:0;flex:1}
+.row .num{color:var(--text);font-size:12px;min-width:42px;text-align:right}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;
+  height:20px;background:transparent;cursor:pointer;display:block}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--line)}
+input[type=range]::-moz-range-track{height:2px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+  width:13px;height:13px;border-radius:50%;background:var(--chalk);
+  margin-top:-5.5px;border:0}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;
+  background:var(--chalk);border:0}
+
+.btn{display:block;width:100%;padding:9px 12px;background:var(--panel2);
+  border:1px solid var(--line);border-radius:3px;cursor:pointer;
+  text-align:center;transition:.12s;font-size:13px}
+.btn:hover:not(:disabled){border-color:#465264}
+.btn:disabled{opacity:.35;cursor:default}
+.btn.primary{background:var(--chalk);color:#1A1408;border-color:var(--chalk);
+  font-weight:600}
+.btn.primary:hover:not(:disabled){filter:brightness(1.08)}
+.btn.ghost{background:transparent}
+.btn+.btn{margin-top:6px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pair .btn+.btn{margin-top:0}
+.brush-shapes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.shape-btn{height:38px;background:var(--panel2);border:1px solid var(--line);border-radius:3px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.shape-btn:hover{border-color:#465264}
+.shape-btn[aria-pressed=true]{border-color:var(--chalk);background:rgba(242,193,78,.13);color:var(--chalk)}
+.shape-icon{display:block;border:1.5px solid currentColor}
+.shape-icon.circle{width:17px;height:17px;border-radius:50%}
+.shape-icon.square{width:17px;height:17px}
+.shape-icon.line{width:22px;height:0;transform:rotate(-35deg)}
+
+.check{display:flex;align-items:center;gap:9px;cursor:pointer;
+  padding:7px 0;color:var(--text);font-size:13px}
+.check input{width:15px;height:15px;accent-color:var(--chalk);margin:0}
+
+/* ---------- холст ---------- */
+main{position:relative;overflow:hidden;
+  background:
+    repeating-conic-gradient(#1A1F26 0 25%, #20262E 0 50%) 0 0/22px 22px}
+#cv{position:absolute;inset:0;width:100%;height:100%;
+  cursor:crosshair;touch-action:none;display:block}
+#drop{position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;text-align:center;
+  padding:24px;pointer-events:none}
+#drop.hide{display:none}
+#drop .box{border:1px dashed #3E4A59;border-radius:4px;
+  padding:44px 52px;background:rgba(20,24,30,.6);pointer-events:auto}
+#drop svg{width:34px;height:34px;stroke:var(--muted);fill:none;stroke-width:1.4;
+  stroke-linecap:round;stroke-linejoin:round;margin-bottom:14px}
+#drop p{margin:0 0 4px;font-size:15px}
+#drop small{color:var(--muted);font-size:12.5px}
+#drop button{margin-top:18px;padding:9px 20px;background:var(--chalk);
+  color:#1A1408;border:0;border-radius:3px;font-weight:600;cursor:pointer}
+main.over{outline:2px solid var(--chalk);outline-offset:-2px}
+#bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:16px;
+  align-items:center;padding:7px 14px;background:rgba(20,24,30,.86);
+  border-top:1px solid var(--line);font-size:12px;color:var(--muted);
+  backdrop-filter:blur(6px)}
+#bar .num{color:var(--text)}
+#bar .sp{flex:1}
+#zoom{display:flex;gap:4px}
+#zoom button{width:26px;height:24px;background:var(--panel2);
+  border:1px solid var(--line);border-radius:2px;cursor:pointer;line-height:1}
+#zoom button:hover{border-color:#465264}
+
+/* ---------- вырезанные детали ---------- */
+#rail h2{margin:0 0 14px;font-size:10.5px;text-transform:uppercase;
+  letter-spacing:.15em;color:var(--muted);font-weight:600}
+#empty{color:var(--muted);font-size:12.5px;line-height:1.55;
+  border:1px dashed var(--line);border-radius:3px;padding:16px}
+.piece{position:relative;background:var(--panel2);border:1px solid var(--line);
+  border-radius:3px;padding:11px;margin-bottom:9px}
+.piece::before{content:"";position:absolute;top:-4px;left:50%;
+  width:7px;height:7px;margin-left:-3.5px;border-radius:50%;
+  background:var(--chalk);box-shadow:0 0 0 2px var(--panel)}
+.piece .thumb{height:104px;display:flex;align-items:center;
+  justify-content:center;margin-bottom:9px;
+  background:repeating-conic-gradient(#20262E 0 25%,#262E38 0 50%) 0 0/12px 12px;
+  border-radius:2px;overflow:hidden}
+.piece .thumb img{max-width:100%;max-height:100%;display:block}
+.piece .meta{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+.piece .meta b{font-size:12.5px;font-weight:600}
+.piece .meta .num{font-size:11px;color:var(--muted);margin-left:auto}
+.piece select{width:100%;padding:6px 8px;background:var(--panel);
+  border:1px solid var(--line);border-radius:2px;margin-bottom:6px;
+  font-size:12.5px}
+.piece .acts{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
+.piece.editing{border-color:var(--chalk);box-shadow:0 0 0 1px rgba(242,193,78,.35)}
+#editTop{position:absolute;left:0;right:0;top:0;z-index:12;display:flex;
+  align-items:center;gap:12px;padding:9px 14px;
+  background:rgba(28,24,12,.94);border-bottom:1px solid var(--chalk);
+  backdrop-filter:blur(6px)}
+#editTop .who{font-size:13px}
+#editTop .who b{color:var(--chalk)}
+#editTop .tip{color:var(--muted);font-size:12px}
+#editTop .sp{flex:1}
+#editTop button{padding:7px 16px;border-radius:3px;cursor:pointer;font-size:13px;
+  border:1px solid var(--line);background:var(--panel2)}
+#editTop button:hover{border-color:#465264}
+#editTop button.go{background:var(--chalk);color:#1A1408;border-color:var(--chalk);
+  font-weight:600}
+#editTop button.go:hover{filter:brightness(1.08)}
+/* в левой панели кнопки остаются, но липнут к её верху при прокрутке */
+#editBar{position:sticky;top:-16px;z-index:6;background:var(--panel);
+  padding-top:16px;margin-top:-16px}
+.editnote{background:rgba(242,193,78,.12);border:1px solid rgba(242,193,78,.4);
+  border-radius:3px;padding:9px 11px;margin-bottom:8px;font-size:12.5px;line-height:1.45}
+.editnote b{color:var(--chalk)}
+.piece .acts button{padding:6px 10px;background:var(--panel);
+  border:1px solid var(--line);border-radius:2px;cursor:pointer;font-size:12.5px}
+.piece .acts button:hover{border-color:#465264}
+.piece .acts .del:hover{border-color:var(--warn);color:var(--warn)}
+
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(14px);
+  background:var(--panel2);border:1px solid var(--line);border-left:2px solid var(--chalk);
+  padding:10px 16px;border-radius:3px;font-size:13px;opacity:0;
+  pointer-events:none;transition:.2s;z-index:20}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (max-width:1080px){
+  #app{grid-template-columns:1fr;grid-template-rows:52px auto 1fr auto}
+  aside{border-right:0;border-bottom:1px solid var(--line);max-height:38vh}
+  #rail{border-left:0;border-top:1px solid var(--line);max-height:34vh}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+:focus-visible{outline:2px solid var(--chalk);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Снять одежду</h1>
+    <span class="tag">клик — и вещь вырезана</span>
+    <span class="sp"></span>
+    <span class="hint">Alt — убрать из выделения · Enter — замкнуть обводку · Ctrl+Z — шаг назад · Ctrl+Y — вперёд · колесо — масштаб</span>
+  </header>
+
+  <aside>
+    <div class="grp" id="editBar" hidden>
+      <div class="editnote">Правка <b id="editName"></b>. Выделите лишнее любым
+        инструментом и нажмите «Стереть выделенное» или клавишу Delete.
+        Ластик стирает сразу, без выделения.</div>
+      <div class="pair">
+        <button class="btn" id="undoEdit" disabled>↺ Шаг назад</button>
+        <button class="btn" id="redoEdit" disabled>↻ Вперёд</button>
+      </div>
+      <button class="btn" id="editCut" disabled style="margin-top:6px">Стереть выделенное</button>
+      <div class="pair" style="margin-top:6px">
+        <button class="btn primary" id="editSave">Готово</button>
+        <button class="btn ghost" id="editCancel">Выйти без сохранения</button>
+      </div>
+    </div>
+
+    <div class="grp">
+      <span class="lbl">Инструмент</span>
+      <div class="tools">
+        <button class="tool" data-tool="wand" aria-pressed="true" title="Клик по вещи выделяет её целиком">
+          <svg viewBox="0 0 24 24"><path d="M5 19l9-9M14 10l-1.8-1.8M14 10l1.8 1.8M17 3v3M17 3l2 1M17 3l-2 1M21 9h-3M21 9l-1 2M21 9l-1-2"/></svg>
+          <span>Палочка</span></button>
+        <button class="tool" data-tool="lasso" aria-pressed="false" title="Обвести вещь: щелчками по точкам или ведением от руки">
+          <svg viewBox="0 0 24 24"><path d="M12 4c4.4 0 8 2.2 8 5s-3.6 5-8 5-8-2.2-8-5 3.6-5 8-5z"/><path d="M8.6 13.6C7.6 15.5 7.2 17 8 18.2"/><circle cx="8.4" cy="19.6" r="1.6"/></svg>
+          <span>Лассо</span></button>
+        <button class="tool" data-tool="frame" aria-pressed="false" title="Протянуть рамку и взять всё, что внутри">
+          <svg viewBox="0 0 24 24"><path d="M3 8V4h4M21 8V4h-4M3 16v4h4M21 16v4h-4"/><path d="M3 12h18" stroke-dasharray="2 2"/></svg>
+          <span>Рамка</span></button>
+        <button class="tool" data-tool="brush" aria-pressed="false" title="Дорисовать выделение вручную">
+          <svg viewBox="0 0 24 24"><path d="M4 20c3 1 5-1 5-3.5S7 13 5.5 14 3 18 4 20zM9.5 15.5l8-8a2.1 2.1 0 013 3l-8 8"/></svg>
+          <span>Кисть</span></button>
+        <button class="tool" data-tool="erase" aria-pressed="false" title="Стереть лишнее из выделения">
+          <svg viewBox="0 0 24 24"><path d="M8 20h12M4.5 16.5l9-9a2 2 0 013 0l3 3a2 2 0 010 3l-6.5 6.5H8z"/></svg>
+          <span>Ластик</span></button>
+        <button class="tool" data-tool="pan" aria-pressed="false" title="Двигать картинку">
+          <svg viewBox="0 0 24 24"><path d="M12 3v9M12 21v-4M3 12h9M21 12h-4M12 3l-2 2M12 3l2 2M12 21l-2-2M12 21l2-2M3 12l2-2M3 12l2 2M21 12l-2-2M21 12l-2 2"/></svg>
+          <span>Рука</span></button>
+      </div>
+    </div>
+
+    <div class="grp" id="wandOpts">
+      <div class="row"><span class="lbl">Захват цвета</span><span class="num" id="tolV">36</span></div>
+      <input type="range" id="tol" min="4" max="120" value="36">
+      <div class="row" style="margin:12px 0 0"><span class="lbl">Сгладить фактуру</span>
+        <span class="num" id="blurV">6</span></div>
+      <input type="range" id="blur" min="0" max="20" value="6">
+      <small style="color:var(--muted);font-size:11.5px;line-height:1.5;
+        display:block;margin:2px 0 12px">
+        Ткань нарисована с ворсом и швами. Чем крупнее фактура, тем сильнее нужно
+        сгладить, иначе палочка остановится на первом же стежке.</small>
+      <label class="check"><input type="checkbox" id="global">
+        Брать похожее по всей картинке</label>
+      <small style="color:var(--muted);font-size:11.5px;line-height:1.5;display:block">
+        Пригодится, когда вещь разорвана — например, оба рукава или два ботинка.</small>
+    </div>
+
+    <div class="grp" id="lassoOpts" hidden>
+      <span class="lbl">Как обводить</span>
+      <small style="color:var(--muted);font-size:11.5px;line-height:1.6;display:block">
+        Щёлкайте по контуру — каждый клик ставит ровно одну точку, между соседними
+        точками проводится прямая. Или нажмите и ведите, не отпуская, — линия
+        пойдёт за рукой. Одно другому не мешает: ведение включается, только когда
+        курсор уходит от места нажатия дальше семи пикселей, поэтому дрожание
+        руки при клике лишних точек не создаёт. Ведение от руки замыкается само,
+        если вернуться к первой точке.</small>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="magnet">
+        Умная подрезка кромки</label>
+      <div class="row" style="margin:2px 0 0"><span class="lbl">Ширина кромки</span>
+        <span class="num" id="magrV">12</span></div>
+      <input type="range" id="magr" min="4" max="28" value="12">
+      <small style="color:var(--muted);font-size:11.5px;line-height:1.5;
+        display:block;margin:2px 0 0">
+        По умолчанию отключена: обычное лассо выделяет строго то, что вы обвели.
+        Включайте подрезку только когда нужно автоматически убрать кожу или фон
+        вдоль приблизительно проведённой границы.</small>
+      <div class="pair" style="margin-top:11px">
+        <button class="btn" id="closePath" disabled>Замкнуть</button>
+        <button class="btn" id="dropPath" disabled>Сбросить</button>
+      </div>
+      <small style="color:var(--muted);font-size:11.5px;line-height:1.5;
+        display:block;margin-top:9px">
+        Замкнуть можно и клавишей Enter или щелчком по первой точке.
+        Backspace убирает последнюю точку, Esc сбрасывает всю обводку.</small>
+    </div>
+
+    <div class="grp" id="frameOpts" hidden>
+      <span class="lbl">Рамка</span>
+      <small style="color:var(--muted);font-size:11.5px;line-height:1.6;display:block">
+        Протяните прямоугольник — в выделение попадёт всё, что внутри него
+        и принадлежит персонажу. Фон и пустота не попадут.
+        С Alt рамка наоборот вычитает.
+        Прежнее выделение сохраняется, рамка к нему добавляется.</small>
+    </div>
+
+    <div class="grp" id="brushOpts" hidden>
+      <div class="row"><span class="lbl">Размер маски</span><span class="num" id="bszV">26</span></div>
+      <input type="range" id="bsz" min="3" max="140" value="26">
+      <div class="row" style="margin:12px 0 0"><span class="lbl">Мягкость края</span>
+        <span class="num" id="softV">0%</span></div>
+      <input type="range" id="soft" min="0" max="100" value="0">
+      <small style="color:var(--muted);font-size:11.5px;line-height:1.5;
+        display:block;margin:2px 0 0">
+        На нуле край резкий. Чем выше, тем шире полоса полупрозрачности:
+        кисть добавляет, а ластик снимает постепенно, без ступеньки.</small>
+
+      <span class="lbl" style="margin-top:11px">Форма маски</span>
+      <div class="brush-shapes" role="group" aria-label="Форма маски кисти и ластика">
+        <button class="shape-btn" data-shape="circle" aria-pressed="true" title="Круглая маска"><span class="shape-icon circle"></span></button>
+        <button class="shape-btn" data-shape="square" aria-pressed="false" title="Квадратная маска"><span class="shape-icon square"></span></button>
+        <button class="shape-btn" data-shape="line" aria-pressed="false" title="Линейная маска"><span class="shape-icon line"></span></button>
+      </div>
+      <small style="color:var(--muted);font-size:11.5px;line-height:1.5;display:block;margin-top:9px">
+        Контур маски виден под курсором. Линия поворачивается по направлению движения.
+      </small>
+    </div>
+
+    <div class="grp">
+      <span class="lbl">Правка выделения</span>
+      <div class="pair">
+        <button class="btn" id="grow">Шире 1px</button>
+        <button class="btn" id="shrink">Уже 1px</button>
+      </div>
+      <button class="btn" id="despeckle" style="margin-top:6px">Убрать крошки</button>
+      <div class="row" style="margin:12px 0 0"><span class="lbl">Смягчить край</span>
+        <span class="num" id="featV">1.0</span></div>
+      <input type="range" id="feat" min="0" max="40" value="10">
+    </div>
+
+    <div class="grp">
+      <span class="lbl">Фон картинки</span>
+      <label class="check"><input type="checkbox" id="rmbg" checked>
+        Убрать белый фон</label>
+      <div class="row" style="margin:4px 0 0"><span class="lbl">Допуск фона</span>
+        <span class="num" id="bgtV">20</span></div>
+      <input type="range" id="bgt" min="2" max="70" value="20">
+    </div>
+
+    <div class="grp">
+      <button class="btn primary" id="cut" disabled>Вырезать деталь</button>
+      <button class="btn ghost" id="clear" disabled>Снять выделение</button>
+      <div class="pair">
+        <button class="btn ghost" id="undo" disabled>↺ Шаг назад</button>
+        <button class="btn ghost" id="redo" disabled>↻ Вперёд</button>
+      </div>
+      <button class="btn ghost" id="open">Открыть другую картинку</button>
+    </div>
+  </aside>
+
+  <main id="stage">
+    <div id="editTop" hidden>
+      <span class="who">Правка <b id="editName2"></b></span>
+      <span class="tip">выделите лишнее и нажмите «Стереть», либо трите ластиком</span>
+      <span class="sp"></span>
+      <button id="undoTop" disabled title="Отменить последнее действие (Ctrl+Z)">↺ Шаг назад</button>
+      <button id="redoTop" disabled title="Вернуть отменённое (Ctrl+Y)">↻ Вперёд</button>
+      <button id="editCutTop" disabled>Стереть выделенное</button>
+      <button class="go" id="editSaveTop">Готово, сохранить</button>
+      <button id="editCancelTop" title="Выйти и вернуть деталь как была">Выйти без сохранения</button>
+    </div>
+    <canvas id="cv"></canvas>
+    <div id="drop">
+      <div class="box">
+        <svg viewBox="0 0 24 24"><path d="M12 16V4M12 4L8 8M12 4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>
+        <p>Перетащите сюда картинку персонажа</p>
+        <small>PNG или JPG · можно вставить из буфера через Ctrl+V</small><br>
+        <button id="browse">Выбрать файл</button>
+      </div>
+    </div>
+    <div id="bar">
+      <span>Картинка <span class="num" id="dim">—</span></span>
+      <span>Выделено <span class="num" id="cnt">0</span> px</span>
+      <span class="sp"></span>
+      <span class="num" id="zv">100%</span>
+      <span id="zoom">
+        <button id="zo" title="Отдалить">−</button>
+        <button id="zi" title="Приблизить">+</button>
+        <button id="zf" title="Вписать" style="width:auto;padding:0 8px">вписать</button>
+      </span>
+    </div>
+  </main>
+
+  <aside id="rail">
+    <h2>Вырезанные детали</h2>
+    <div id="empty">Пока пусто. Кликните по вещи на персонаже, поправьте выделение
+      кистью, если нужно, и нажмите «Вырезать деталь».</div>
+    <div id="list"></div>
+    <div id="railActs" hidden style="margin-top:14px">
+      <button class="btn" id="dlAll">Скачать все детали</button>
+      <button class="btn ghost" id="dlMan">Скачать manifest.json</button>
+    </div>
+  </aside>
+</div>
+<input type="file" id="file" accept="image/*" hidden>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+
+/* ======================= состояние ======================= */
+const S = {
+  W:0, H:0,
+  rgb:null,       // Uint8ClampedArray исходных пикселей RGBA
+  cmp:null,       // сглаженная копия — по ней палочка сравнивает цвета
+  baseA:null,     // Uint8Array 0..255 — итоговая прозрачность после снятия фона
+  sel:null,       // Uint8Array 0/255 — текущее выделение
+  layer:null,     // canvas с картинкой без фона
+  over:null,      // canvas с подсветкой выделения
+  hist:[],
+  tool:"wand", tol:36, brush:26, brushShape:"circle", brushHover:null, soft:0,
+  feather:1.0, global:false, blur:6,
+  editing:null, stash:null, redo:[],
+  bgOn:true, bgTol:20,
+  view:{s:1, x:0, y:0},
+  lastWand:null,  // {idx, sub, before} — чтобы ползунок пересчитывал последний клик
+  path:[], pathSub:false, hover:null,   // обводка лассо
+  magnet:false, magR:12,                 // подрезка кромки
+  frame:null, scan:null,                // рамка и её пробег
+  pieces:[], seq:0
+};
+
+const cv = $("#cv"), ctx = cv.getContext("2d", {alpha:true});
+
+/* ======================= утилиты ======================= */
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove("on"), 2200);
+}
+function mkCanvas(w,h){
+  const c = document.createElement("canvas"); c.width=w; c.height=h; return c;
+}
+
+/* ======================= загрузка картинки ======================= */
+function loadImage(src){
+  const img = new Image();
+  img.onload = () => setup(img);
+  img.onerror = () => toast("Не получилось открыть этот файл");
+  img.src = src;
+}
+function loadFile(f){
+  if(!f || !f.type.startsWith("image/")) return toast("Нужен файл с картинкой");
+  const r = new FileReader();
+  r.onload = e => loadImage(e.target.result);
+  r.readAsDataURL(f);
+}
+
+function setup(img, opts){
+  opts = opts || {};
+  S.W = img.naturalWidth; S.H = img.naturalHeight;
+  const c = mkCanvas(S.W, S.H);
+  c.getContext("2d").drawImage(img,0,0);
+  S.rgb = c.getContext("2d").getImageData(0,0,S.W,S.H).data;
+
+  // если картинка уже с прозрачностью — фон снимать не нужно
+  let clear = 0;
+  for(let i=3;i<S.rgb.length;i+=4) if(S.rgb[i]<250) clear++;
+  const hasAlpha = clear > 0.02*S.W*S.H;
+  S.bgOn = opts.noBg ? false : !hasAlpha;
+  $("#rmbg").checked = S.bgOn;
+
+  S.sel = new Uint8Array(S.W*S.H);
+  S.hist = []; S.redo = []; S.lastWand = null;
+  // Новая картинка — новый набор деталей. Иначе старые PNG попадут в новый manifest.
+  if(!opts.keepPieces){ S.pieces = []; S.seq = 0; renderPieces(); }
+  S.path = []; S.hover = null; pathUI();
+  S.layer = mkCanvas(S.W,S.H);
+  S.over  = mkCanvas(S.W,S.H);
+
+  // ткань на 3D-рендерах прорисована с фактурой: у денима соседние пиксели
+  // расходятся на полсотни единиц. По сырым пикселям палочка встаёт на месте,
+  // поэтому цвета сравниваются по сглаженной копии.
+  S.blur = Math.max(2, Math.round(Math.min(S.W,S.H)/120));
+  $("#blur").value = S.blur; $("#blurV").textContent = S.blur;
+
+  applyBackground();
+  fitView();
+  $("#drop").classList.add("hide");
+  $("#dim").textContent = S.W+"×"+S.H;
+  $("#clear").disabled = false;
+  updateSelUI();
+}
+
+/* ======================= снятие фона ======================= */
+/* Заливка от рамки, но каждый пиксель сравнивается с цветом фона, а не
+   с соседом. Иначе заливка идёт по сглаженному краю внутрь фигуры и
+   отрезает белую одежду. Дальше остаётся один крупный объект,
+   а дырки внутри силуэта возвращаются телу. */
+function applyBackground(){
+  const N = S.W*S.H, d = S.rgb;
+  if(!S.bgOn){
+    S.baseA = new Uint8Array(N);
+    // Сохраняем исходную полупрозрачность PNG: волосы, мех и мягкие края.
+    for(let i=0;i<N;i++) S.baseA[i] = d[i*4+3];
+    redrawLayer(); return;
+  }
+  // опорный цвет фона — медиана углов
+  const corners = [0, (S.W-1), (S.H-1)*S.W, N-1].map(i=>[d[i*4],d[i*4+1],d[i*4+2]]);
+  const ref = [0,1,2].map(k => corners.map(c=>c[k]).sort((a,b)=>a-b)[1]);
+  const tol = S.bgTol;
+
+  const bg = new Uint8Array(N);
+  const st = new Int32Array(N); let sp = 0;
+  const seed = i => {
+    if(bg[i]) return;
+    const o=i*4;
+    if(Math.abs(d[o]-ref[0])<=tol && Math.abs(d[o+1]-ref[1])<=tol
+       && Math.abs(d[o+2]-ref[2])<=tol && d[o+3]>8){ bg[i]=1; st[sp++]=i; }
+  };
+  for(let x=0;x<S.W;x++){ seed(x); seed((S.H-1)*S.W+x); }
+  for(let y=0;y<S.H;y++){ seed(y*S.W); seed(y*S.W+S.W-1); }
+  // полностью прозрачные пиксели тоже фон
+  for(let i=0;i<N;i++) if(d[i*4+3]<=8 && !bg[i]){ bg[i]=1; st[sp++]=i; }
+
+  while(sp>0){
+    const i = st[--sp], x = i % S.W, y = (i - x) / S.W;
+    const push = j => {
+      if(bg[j]) return;
+      const o=j*4;
+      if(Math.abs(d[o]-ref[0])<=tol && Math.abs(d[o+1]-ref[1])<=tol
+         && Math.abs(d[o+2]-ref[2])<=tol){ bg[j]=1; st[sp++]=j; }
+    };
+    if(x>0) push(i-1); if(x<S.W-1) push(i+1);
+    if(y>0) push(i-S.W); if(y<S.H-1) push(i+S.W);
+  }
+
+  let fg = new Uint8Array(N);
+  for(let i=0;i<N;i++) fg[i] = bg[i] ? 0 : 1;
+  fg = keepMeaningfulBlobs(fg);
+  fillHoles(fg);
+  cleanSilhouette(fg, ref, tol);
+
+  S.baseA = new Uint8Array(N);
+  // Маска фона не должна уничтожать исходный альфа-канал.
+  for(let i=0;i<N;i++) S.baseA[i] = fg[i] ? d[i*4+3] : 0;
+  redrawLayer();
+}
+
+/* Просвет между ног, зазор под рукой, промежуток между пальцами: заливка
+   до них не достаёт, потому что сглаженный контур смыкает их с фигурой,
+   и внутри силуэта остаются куски белого фона. Убираем такие области по
+   цвету рамки кадра — про самого персонажа ничего знать не нужно.
+   Область, которая касается наружного фона (например, белая подошва на
+   краю силуэта), не трогается: это часть вещи, а не дырка. */
+function cleanSilhouette(fg, ref, tol, minA){
+  minA = minA || Math.max(40, Math.round(S.W*S.H*0.00004));
+  const N=S.W*S.H, d=S.rgb;
+  const isBg = i => {
+    const o=i*4;
+    return Math.abs(d[o]-ref[0])<=tol && Math.abs(d[o+1]-ref[1])<=tol
+        && Math.abs(d[o+2]-ref[2])<=tol;
+  };
+  const seen=new Uint8Array(N), st=new Int32Array(N), acc=new Int32Array(N);
+  for(let s=0;s<N;s++){
+    if(!fg[s] || seen[s] || !isBg(s)) continue;
+    let sp=0, np=0, open=false;
+    st[sp++]=s; seen[s]=1;
+    while(sp>0){
+      const i=st[--sp]; acc[np++]=i;
+      const x=i%S.W, y=(i-x)/S.W;
+      const p=j=>{
+        if(!fg[j]){ open=true; return; }
+        if(!seen[j] && isBg(j)){ seen[j]=1; st[sp++]=j; }
+      };
+      if(x>0) p(i-1); else open=true;
+      if(x<S.W-1) p(i+1); else open=true;
+      if(y>0) p(i-S.W); else open=true;
+      if(y<S.H-1) p(i+S.W); else open=true;
+    }
+    if(!open && np>=minA) for(let k=0;k<np;k++) fg[acc[k]]=0;
+  }
+}
+
+
+/* Оставляем главный силуэт и все заметные отдельные компоненты.
+   Это безопаснее, чем largestBlob(): не пропадут отделённая шляпа,
+   сумка, второй ботинок или развевающаяся часть одежды. */
+function keepMeaningfulBlobs(m){
+  const N=S.W*S.H, lab=new Int32Array(N).fill(-1), sizes=[];
+  const st=new Int32Array(N); let id=0, bestN=0;
+  for(let s=0;s<N;s++){
+    if(!m[s] || lab[s]>=0) continue;
+    let sp=0,cnt=0; st[sp++]=s; lab[s]=id;
+    while(sp>0){
+      const i=st[--sp]; cnt++;
+      const x=i%S.W, y=(i-x)/S.W;
+      const add=j=>{ if(m[j]&&lab[j]<0){ lab[j]=id; st[sp++]=j; } };
+      if(x>0)add(i-1); if(x<S.W-1)add(i+1);
+      if(y>0)add(i-S.W); if(y<S.H-1)add(i+S.W);
+      if(x>0&&y>0)add(i-S.W-1); if(x<S.W-1&&y>0)add(i-S.W+1);
+      if(x>0&&y<S.H-1)add(i+S.W-1); if(x<S.W-1&&y<S.H-1)add(i+S.W+1);
+    }
+    sizes[id]=cnt; if(cnt>bestN) bestN=cnt; id++;
+  }
+  if(!sizes.length) return m;
+  const minKeep=Math.max(24, Math.round(N*0.00002), Math.round(bestN*0.0015));
+  const out=new Uint8Array(N);
+  for(let i=0;i<N;i++) if(lab[i]>=0 && sizes[lab[i]]>=minKeep) out[i]=1;
+  return out;
+}
+function largestBlob(m){
+  const N = S.W*S.H, lab = new Int32Array(N).fill(-1);
+  const st = new Int32Array(N);
+  let best = -1, bestN = 0, id = 0;
+  for(let s=0;s<N;s++){
+    if(!m[s] || lab[s]>=0) continue;
+    let sp=0, cnt=0; st[sp++]=s; lab[s]=id;
+    while(sp>0){
+      const i=st[--sp]; cnt++;
+      const x=i%S.W, y=(i-x)/S.W;
+      const p=j=>{ if(m[j]&&lab[j]<0){lab[j]=id;st[sp++]=j;} };
+      if(x>0)p(i-1); if(x<S.W-1)p(i+1);
+      if(y>0)p(i-S.W); if(y<S.H-1)p(i+S.W);
+      if(x>0&&y>0)p(i-S.W-1); if(x<S.W-1&&y>0)p(i-S.W+1);
+      if(x>0&&y<S.H-1)p(i+S.W-1); if(x<S.W-1&&y<S.H-1)p(i+S.W+1);
+    }
+    if(cnt>bestN){ bestN=cnt; best=id; }
+    id++;
+  }
+  const out = new Uint8Array(N);
+  if(best<0) return m;
+  for(let i=0;i<N;i++) out[i] = lab[i]===best ? 1 : 0;
+  return out;
+}
+
+function fillHoles(m){
+  const N=S.W*S.H, seen=new Uint8Array(N), st=new Int32Array(N); let sp=0;
+  const seed=i=>{ if(!m[i]&&!seen[i]){ seen[i]=1; st[sp++]=i; } };
+  for(let x=0;x<S.W;x++){ seed(x); seed((S.H-1)*S.W+x); }
+  for(let y=0;y<S.H;y++){ seed(y*S.W); seed(y*S.W+S.W-1); }
+  while(sp>0){
+    const i=st[--sp], x=i%S.W, y=(i-x)/S.W;
+    const p=j=>{ if(!m[j]&&!seen[j]){ seen[j]=1; st[sp++]=j; } };
+    if(x>0)p(i-1); if(x<S.W-1)p(i+1);
+    if(y>0)p(i-S.W); if(y<S.H-1)p(i+S.W);
+  }
+  for(let i=0;i<N;i++) if(!m[i] && !seen[i]) m[i]=1;
+}
+
+function redrawLayer(){
+  const im = new ImageData(S.W,S.H), o = im.data;
+  for(let i=0,j=0;i<S.W*S.H;i++,j+=4){
+    o[j]=S.rgb[j]; o[j+1]=S.rgb[j+1]; o[j+2]=S.rgb[j+2];
+    o[j+3]=S.baseA[i];
+  }
+  S.layer.getContext("2d").putImageData(im,0,0);
+  buildCompare();
+  render();
+}
+
+function buildCompare(){
+  if(!S.layer) return;
+  const c = mkCanvas(S.W,S.H), x = c.getContext("2d");
+  if(S.blur>0) x.filter = "blur("+S.blur+"px)";
+  x.drawImage(S.layer,0,0);
+  S.cmp = x.getImageData(0,0,S.W,S.H).data;
+}
+
+/* ======================= выделение ======================= */
+/* В правке шаг истории хранит и деталь, и выделение: ластик там меняет
+   саму картинку, и одним выделением назад не вернёшься. */
+function snapshot(){
+  return S.editing ? {sel:S.sel.slice(), base:S.baseA.slice()} : S.sel.slice();
+}
+function restoreHist(h){
+  if(h instanceof Uint8Array) S.sel = h;
+  else { S.sel = h.sel; S.baseA = h.base; redrawLayer(); }
+  S.lastWand = null;
+}
+function pushHist(){
+  S.hist.push(snapshot());
+  if(S.hist.length>30) S.hist.shift();
+  S.redo.length = 0;          // новая ветка действий обнуляет «вперёд»
+  histUI();
+}
+function histUI(){
+  const noBack = !S.hist.length, noFwd = !S.redo.length;
+  ["#undo","#undoEdit","#undoTop"].forEach(id=>{
+    const b=$(id); if(b) b.disabled=noBack; });
+  ["#redo","#redoEdit","#redoTop"].forEach(id=>{
+    const b=$(id); if(b) b.disabled=noFwd; });
+}
+
+function wand(sx, sy, sub, keepHist){
+  const N=S.W*S.H, d=S.cmp||S.rgb, seedI = sy*S.W+sx;
+  if(S.baseA[seedI]<=8) return toast("Здесь фон — кликните по самой вещи");
+  if(!keepHist) pushHist();
+  const r=d[seedI*4], g=d[seedI*4+1], b=d[seedI*4+2], tol=S.tol, t2=tol*tol*3;
+  const near = j => {
+    const o=j*4, dr=d[o]-r, dg=d[o+1]-g, db=d[o+2]-b;
+    return dr*dr+dg*dg+db*db <= t2;
+  };
+  const v = sub ? 0 : 255;
+  if(S.global){
+    for(let i=0;i<N;i++) if(S.baseA[i]>8 && near(i)) S.sel[i]=v;
+  }else{
+    const seen=new Uint8Array(N), st=new Int32Array(N); let sp=0;
+    st[sp++]=seedI; seen[seedI]=1;
+    while(sp>0){
+      const i=st[--sp]; S.sel[i]=v;
+      const x=i%S.W, y=(i-x)/S.W;
+      const p=j=>{ if(!seen[j] && S.baseA[j]>8 && near(j)){ seen[j]=1; st[sp++]=j; } };
+      if(x>0)p(i-1); if(x<S.W-1)p(i+1);
+      if(y>0)p(i-S.W); if(y<S.H-1)p(i+S.W);
+    }
+  }
+  updateSelUI();
+}
+
+/* Доля закраски пикселя: 1 в сердцевине, плавный спад к краю.
+   Выделение хранит 0..255, поэтому мягкий край переживает и вырезание. */
+function coverage(dx,dy,half,size,ca,sa){
+  let t;
+  if(S.brushShape==="circle") t=Math.hypot(dx,dy)/half;
+  else if(S.brushShape==="square") t=Math.max(Math.abs(dx),Math.abs(dy))/half;
+  else{
+    const u=dx*ca+dy*sa, q=-dx*sa+dy*ca;
+    t=Math.max(Math.abs(u)/half, Math.abs(q)/Math.max(1.5,size*.12));
+  }
+  if(t>=1) return 0;
+  const s=S.soft/100;
+  if(s<=0.001) return 1;
+  const core=1-s;
+  if(t<=core) return 1;
+  const k=(t-core)/(1-core);
+  return 1-k*k*(3-2*k);
+}
+function stampMask(x,y,erase,angle=0){
+  const size=S.brush, half=size/2;
+  const pad=Math.ceil(half)+2;
+  const x0=Math.max(0,Math.floor(x-pad)), x1=Math.min(S.W-1,Math.ceil(x+pad));
+  const y0=Math.max(0,Math.floor(y-pad)), y1=Math.min(S.H-1,Math.ceil(y+pad));
+  const ca=Math.cos(angle), sa=Math.sin(angle);
+  for(let yy=y0;yy<=y1;yy++) for(let xx=x0;xx<=x1;xx++){
+    const a=coverage(xx+.5-x, yy+.5-y, half, size, ca, sa);
+    if(a<=0) continue;
+    const i=yy*S.W+xx;
+    // не накапливаем: иначе отпечатки вдоль мазка перекрываются
+    // и мягкий край за один проход становится резким
+    if(erase && S.editing){
+      // в правке ластик снимает саму деталь, а не выделение
+      const nv=Math.round(S.baseA[i]*(1-a));
+      if(nv<S.baseA[i]){ S.baseA[i]=nv; stampMask.dirty=true; }
+    }else if(erase){
+      const nv=Math.round(255*(1-a));
+      if(nv<S.sel[i]) S.sel[i]=nv;
+    }else if(S.baseA[i]>8){
+      const nv=Math.round(255*a);
+      if(nv>S.sel[i]) S.sel[i]=nv;
+    }
+  }
+}
+function paintSegment(a,b,erase){
+  stampMask.dirty=false;
+  const dx=b.x-a.x, dy=b.y-a.y, dist=Math.hypot(dx,dy);
+  const angle=dist>0.01?Math.atan2(dy,dx):(a.angle||0);
+  // Интерполяция нужна для быстрых движений, иначе между отпечатками остаются дыры.
+  const step=Math.max(1,S.brush*(S.brushShape==="line"?.16:.22));
+  const n=Math.max(1,Math.ceil(dist/step));
+  for(let k=1;k<=n;k++){
+    const t=k/n;
+    stampMask(a.x+dx*t,a.y+dy*t,erase,angle);
+  }
+  if(stampMask.dirty) scheduleLayer();
+  return angle;
+}
+
+function morph(grow){
+  pushHist();
+  const N=S.W*S.H, src=S.sel, out=new Uint8Array(N);
+  for(let y=0;y<S.H;y++)for(let x=0;x<S.W;x++){
+    const i=y*S.W+x;
+    let a = src[i]?1:0;
+    const nb=[x>0?src[i-1]:0, x<S.W-1?src[i+1]:0, y>0?src[i-S.W]:0, y<S.H-1?src[i+S.W]:0];
+    if(grow){ if(nb.some(v=>v)) a=1; }
+    else { if(nb.some(v=>!v)) a=0; }
+    out[i] = a && (grow ? S.baseA[i]>8 : 1) ? 255 : 0;
+  }
+  S.sel = out; updateSelUI();
+}
+
+/* Мелкие обрывки вокруг вещи — обычное дело после палочки.
+   Оставляем крупные куски, всё мельче доли от главного выбрасываем. */
+function despeckle(){
+  const N=S.W*S.H, lab=new Int32Array(N).fill(-1), st=new Int32Array(N);
+  const sizes=[]; let id=0, best=0;
+  for(let s=0;s<N;s++){
+    if(S.sel[s]<=8 || lab[s]>=0) continue;
+    let sp=0,cnt=0; st[sp++]=s; lab[s]=id;
+    while(sp>0){
+      const i=st[--sp]; cnt++;
+      const x=i%S.W, y=(i-x)/S.W;
+      const add=j=>{ if(S.sel[j]>8 && lab[j]<0){ lab[j]=id; st[sp++]=j; } };
+      if(x>0)add(i-1); if(x<S.W-1)add(i+1);
+      if(y>0)add(i-S.W); if(y<S.H-1)add(i+S.W);
+      if(x>0&&y>0)add(i-S.W-1); if(x<S.W-1&&y>0)add(i-S.W+1);
+      if(x>0&&y<S.H-1)add(i+S.W-1); if(x<S.W-1&&y<S.H-1)add(i+S.W+1);
+    }
+    sizes[id]=cnt; if(cnt>best) best=cnt; id++;
+  }
+  if(!id) return 0;
+  const minKeep=Math.max(12, Math.round(best*0.02));
+  let killed=0;
+  for(let i=0;i<N;i++)
+    if(lab[i]>=0 && sizes[lab[i]]<minKeep){ S.sel[i]=0; killed++; }
+  return killed;
+}
+
+function selCount(){ let c=0; for(let i=0;i<S.sel.length;i++) if(S.sel[i]) c++; return c; }
+
+
+/* ---------- магнит: подрезка кромки ----------
+   Проверено на девятнадцати настоящих масках одежды. Прежний способ брал
+   образцы «не вещи» с самой линии обводки и правил всё нутро: чем аккуратнее
+   обведено, тем хуже он работал, а в худшем случае выедал полвещи.
+   Здесь образцы берутся снаружи обводки, а трогается только полоса вдоль
+   линии — середина остаётся нетронутой всегда. */
+function morphRect(src, bb, r, grow){
+  const [x0,y0,x1,y1]=bb, w=S.W;
+  // работаем на копии: иначе после обмена буферов исходный массив
+  // становится рабочим и портится между вызовами
+  let cur=src.slice(), next=new Uint8Array(src.length);
+  for(let k=0;k<r;k++){
+    next.set(cur);
+    for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+      const i=y*w+x, a=cur[i];
+      if(grow ? a : !a) continue;
+      const n = (x>x0?cur[i-1]:a)&(x<x1?cur[i+1]:a)&
+                (y>y0?cur[i-w]:a)&(y<y1?cur[i+w]:a);
+      const o = (x>x0?cur[i-1]:a)|(x<x1?cur[i+1]:a)|
+                (y>y0?cur[i-w]:a)|(y<y1?cur[i+w]:a);
+      next[i] = grow ? o : n;
+    }
+    const t=cur; cur=next; next=t;
+  }
+  return cur;
+}
+function samplePalette(mask, bb, want){
+  const [x0,y0,x1,y1]=bb, d=S.cmp||S.rgb, out=[];
+  let n=0; for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++) if(mask[y*S.W+x]) n++;
+  if(!n) return out;
+  const step=Math.max(1, Math.floor(n/want));
+  let k=0;
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+    const i=y*S.W+x;
+    if(!mask[i]) continue;
+    if(k++ % step) continue;
+    out.push(d[i*4], d[i*4+1], d[i*4+2]);
+  }
+  return out;
+}
+function nearest(pal, r, g, b){
+  let m=1e12;
+  for(let k=0;k<pal.length;k+=3){
+    const dr=pal[k]-r, dg=pal[k+1]-g, db=pal[k+2]-b;
+    const v=dr*dr+dg*dg+db*db; if(v<m) m=v;
+  }
+  return m;
+}
+function trimEdge(loop){
+  let x0=S.W,y0=S.H,x1=0,y1=0, any=false;
+  for(let y=0;y<S.H;y++) for(let x=0;x<S.W;x++) if(loop[y*S.W+x]){
+    any=true; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+  if(!any) return loop;
+  const R=S.magR, pad=R+6;
+  const bb=[Math.max(0,x0-pad),Math.max(0,y0-pad),
+            Math.min(S.W-1,x1+pad),Math.min(S.H-1,y1+pad)];
+  const core = morphRect(loop, bb, R, false);
+  const wide = morphRect(loop, bb, R+2, true);
+  const d=S.cmp||S.rgb;
+  const outside=new Uint8Array(loop.length);
+  for(let y=bb[1];y<=bb[3];y++) for(let x=bb[0];x<=bb[2];x++){
+    const i=y*S.W+x;
+    if(wide[i] && !loop[i] && S.baseA[i]>8) outside[i]=1;
+  }
+  const pf=samplePalette(core,bb,220), pb=samplePalette(outside,bb,220);
+  if(!pf.length || !pb.length) return loop;   // не на чем учиться — не трогаем
+  const out=new Uint8Array(loop.length);
+  for(let y=bb[1];y<=bb[3];y++) for(let x=bb[0];x<=bb[2];x++){
+    const i=y*S.W+x;
+    if(!loop[i]) continue;
+    if(core[i]){ out[i]=1; continue; }        // середина — всегда своя
+    const o=i*4;
+    out[i] = nearest(pf,d[o],d[o+1],d[o+2]) <= nearest(pb,d[o],d[o+1],d[o+2]) ? 1 : 0;
+  }
+  return out;
+}
+
+/* ---------- лассо ---------- */
+function pathUI(){
+  const on = S.path.length>0;
+  $("#closePath").disabled = S.path.length<3;
+  $("#dropPath").disabled  = !on;
+}
+function dropPath(){ S.path=[]; S.hover=null; pathUI(); render(); }
+
+/* Замкнутая обводка растеризуется штатной заливкой контура на холсте —
+   так корректно закрашиваются и вогнутые фигуры вроде рукава с вырезом. */
+function closePath(){
+  if(S.path.length<3){ dropPath(); return; }
+  pushHist();
+  const c = mkCanvas(S.W,S.H), x = c.getContext("2d");
+  x.fillStyle="#fff"; x.beginPath();
+  x.moveTo(S.path[0].x+0.5, S.path[0].y+0.5);
+  for(let i=1;i<S.path.length;i++) x.lineTo(S.path[i].x+0.5, S.path[i].y+0.5);
+  x.closePath(); x.fill();
+  const m = x.getImageData(0,0,S.W,S.H).data;
+  let loop = new Uint8Array(S.W*S.H);
+  for(let i=0;i<S.W*S.H;i++)
+    if(m[i*4+3]>127 && (S.baseA[i]>8 || S.pathSub)) loop[i]=1;
+  if(S.magnet && !S.pathSub) loop = trimEdge(loop);
+  const v = S.pathSub ? 0 : 255;
+  for(let i=0;i<S.W*S.H;i++) if(loop[i]) S.sel[i]=v;
+  S.path=[]; S.hover=null; S.lastWand=null;
+  pathUI(); updateSelUI();
+}
+/* ---------- лассо: клик и ведение от руки ----------
+   Раньше эти два способа мешали друг другу: дрожание руки в момент нажатия
+   считалось ведением и подсыпало лишние вершины, отчего клик переставал
+   быть кликом. Теперь ведение включается только после того, как курсор
+   ушёл от места нажатия дальше порога. До порога нажатие остаётся кликом
+   ровно с одной вершиной, сколько бы событий движения ни пришло. */
+const LASSO_DRAG_PX  = 7;   // порог перехода к ведению, экранные пиксели
+const LASSO_STEP_PX  = 3;   // шаг между вершинами при ведении, экранные
+const LASSO_CLOSE_PX = 9;   // радиус привязки к первой вершине, экранные
+const LASSO_MIN_TRAIL= 60;  // сколько надо провести, прежде чем разрешить замыкание
+
+function clampPt(p){
+  return { x: Math.max(0, Math.min(S.W-1, p.x)),
+           y: Math.max(0, Math.min(S.H-1, p.y)) };
+}
+
+/* Решение по одному событию движения. Вынесено из обработчика,
+   чтобы поведение можно было проверить без браузера. */
+function lassoDecide(g, scrDx, scrDy, p, last, first, scale, pathLen){
+  const out = { free:g.free, add:false, close:false, trail:g.trail };
+  if(!out.free){
+    if(scrDx*scrDx + scrDy*scrDy < LASSO_DRAG_PX*LASSO_DRAG_PX) return out;
+    out.free = true;                      // порог пройден — это ведение
+  }
+  const step = Math.max(0.75, LASSO_STEP_PX/scale);
+  const d = Math.hypot(p.x-last.x, p.y-last.y);
+  if(d < step) return out;                // слишком близко к предыдущей
+  out.add = true;
+  out.trail = g.trail + d*scale;
+  const r = LASSO_CLOSE_PX/scale;
+  if(out.trail >= LASSO_MIN_TRAIL && pathLen >= 4 &&
+     Math.hypot(p.x-first.x, p.y-first.y) <= r) out.close = true;
+  return out;
+}
+
+let lassoRaf = 0;
+function lassoRefresh(){
+  if(lassoRaf) return;
+  lassoRaf = requestAnimationFrame(()=>{ lassoRaf=0; pathUI(); render(); });
+}
+
+function addPoint(p, quiet){
+  const last = S.path[S.path.length-1];
+  if(last){ const dx=last.x-p.x, dy=last.y-p.y; if(dx*dx+dy*dy < 1) return false; }
+  if(!S.path.length) S.pathSub = S.altPressed;
+  S.path.push(p);
+  if(quiet) lassoRefresh(); else { pathUI(); render(); }
+  return true;
+}
+function nearFirst(p){
+  if(S.path.length<3) return false;
+  const d = 9/S.view.s;
+  return Math.abs(S.path[0].x-p.x)<d && Math.abs(S.path[0].y-p.y)<d;
+}
+
+let selUiRaf=0;
+function scheduleSelUI(){
+  if(selUiRaf) return;
+  selUiRaf=requestAnimationFrame(()=>{ selUiRaf=0; updateSelUI(); });
+}
+
+function updateSelUI(){
+  const n = selCount();
+  const canCut = !!S.editing && n>0;
+  const b1=$("#editCut"), b2=$("#editCutTop");
+  if(b1) b1.disabled=!canCut;
+  if(b2) b2.disabled=!canCut;
+  $("#cnt").textContent = n.toLocaleString("ru");
+  $("#cut").disabled = n===0;
+  buildOverlay();
+  render();
+}
+
+/* подсветка: заливка + светлый контур, как меловая линия по ткани */
+function buildOverlay(){
+  const im = new ImageData(S.W,S.H), o=im.data, s=S.sel;
+  for(let y=0;y<S.H;y++)for(let x=0;x<S.W;x++){
+    const i=y*S.W+x, j=i*4;
+    if(!s[i]) continue;
+    const on=v=>v>8;
+    const edge = (x===0||!on(s[i-1]))||(x===S.W-1||!on(s[i+1]))||
+                 (y===0||!on(s[i-S.W]))||(y===S.H-1||!on(s[i+S.W]));
+    if(edge && s[i]>200){ o[j]=255;o[j+1]=255;o[j+2]=255;o[j+3]=235; }
+    else { o[j]=242;o[j+1]=193;o[j+2]=78;o[j+3]=Math.round(64*s[i]/255); }
+  }
+  S.over.getContext("2d").putImageData(im,0,0);
+}
+
+/* ======================= отрисовка ======================= */
+function fitView(){
+  const r = cv.getBoundingClientRect();
+  const s = Math.min(r.width/S.W, r.height/S.H)*0.92;
+  S.view.s = s;
+  S.view.x = (r.width - S.W*s)/2;
+  S.view.y = (r.height - S.H*s)/2;
+  render();
+}
+function render(){
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio||1;
+  if(cv.width!==Math.round(r.width*dpr)||cv.height!==Math.round(r.height*dpr)){
+    cv.width=Math.round(r.width*dpr); cv.height=Math.round(r.height*dpr);
+  }
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,r.width,r.height);
+  if(!S.layer) return;
+  ctx.imageSmoothingEnabled = S.view.s < 3;
+  ctx.drawImage(S.layer, S.view.x, S.view.y, S.W*S.view.s, S.H*S.view.s);
+  ctx.drawImage(S.over,  S.view.x, S.view.y, S.W*S.view.s, S.H*S.view.s);
+  drawPath(); drawFrame(); drawBrushCursor();
+  $("#zv").textContent = Math.round(S.view.s*100)+"%";
+}
+
+function drawFrame(){
+  const R=(a,b)=>[S.view.x+a*S.view.s, S.view.y+b*S.view.s];
+  if(S.frame){
+    const f=S.frame;
+    const [ax,ay]=R(Math.min(f.x0,f.x1),Math.min(f.y0,f.y1));
+    const [bx,by]=R(Math.max(f.x0,f.x1),Math.max(f.y0,f.y1));
+    ctx.save();
+    ctx.fillStyle = f.sub ? "rgba(228,103,91,.10)" : "rgba(242,193,78,.10)";
+    ctx.fillRect(ax,ay,bx-ax,by-ay);
+    ctx.setLineDash([5,4]); ctx.lineWidth=1.2;
+    ctx.strokeStyle = f.sub ? "#E4675B" : "#F2C14E";
+    ctx.strokeRect(ax+.5,ay+.5,bx-ax,by-ay);
+    ctx.restore();
+  }
+  if(S.scan){
+    const s=S.scan;
+    const [ax,ay]=R(s.x0,s.y0), [bx,by]=R(s.x1,s.y1);
+    const y = ay + (by-ay)*(s.k||0);
+    ctx.save();
+    ctx.fillStyle="rgba(242,193,78,.08)"; ctx.fillRect(ax,ay,bx-ax,by-ay);
+    const grd=ctx.createLinearGradient(ax,y-10,ax,y+10);
+    grd.addColorStop(0,"rgba(242,193,78,0)");
+    grd.addColorStop(.5,"rgba(242,193,78,.9)");
+    grd.addColorStop(1,"rgba(242,193,78,0)");
+    ctx.fillStyle=grd; ctx.fillRect(ax,y-10,bx-ax,20);
+    ctx.restore();
+  }
+}
+
+function drawBrushCursor(){
+  if(!S.brushHover || (S.tool!=="brush" && S.tool!=="erase")) return;
+  const p=S.brushHover, x=S.view.x+p.x*S.view.s, y=S.view.y+p.y*S.view.s;
+  const size=Math.max(2,S.brush*S.view.s), half=size/2;
+  const angle=p.angle||0;
+  ctx.save();
+  ctx.translate(x,y); ctx.rotate(angle);
+  ctx.lineWidth=1;
+  ctx.setLineDash([4,3]);
+  // Двойной контур остаётся различимым и на светлой, и на тёмной одежде.
+  const trace=stroke=>{
+    ctx.strokeStyle=stroke; ctx.beginPath();
+    if(S.brushShape==="circle") ctx.arc(0,0,half,0,Math.PI*2);
+    else if(S.brushShape==="square") ctx.rect(-half,-half,size,size);
+    else ctx.rect(-half,-Math.max(1.5,size*.12),size,Math.max(3,size*.24));
+    ctx.stroke();
+  };
+  ctx.lineWidth=3; ctx.setLineDash([]); trace("rgba(0,0,0,.75)");
+  ctx.lineWidth=1; ctx.setLineDash([4,3]); trace(S.tool==="erase"?"#E4675B":"#FFFFFF");
+  ctx.restore();
+}
+
+function drawPath(){
+  if(!S.path.length) return;
+  const P = p => [S.view.x + p.x*S.view.s, S.view.y + p.y*S.view.s];
+  const pts = S.path.map(P);
+  const tail = S.hover ? [P(S.hover)] : [];
+  ctx.save();
+  ctx.lineJoin="round"; ctx.lineCap="round";
+  // тёмная подложка, чтобы линия читалась на светлой ткани
+  ctx.beginPath();
+  [...pts, ...tail].forEach(([x,y],i)=> i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.strokeStyle="rgba(12,15,20,.85)"; ctx.lineWidth=3; ctx.stroke();
+  ctx.strokeStyle= S.pathSub ? "#E4675B" : "#FFFFFF";
+  ctx.lineWidth=1.4; ctx.setLineDash([6,4]); ctx.stroke();
+  // хвост до курсора и замыкающая линия — пунктиром послабее
+  if(S.path.length>1){
+    ctx.beginPath();
+    const [fx,fy]=pts[0], [lx,ly]=tail.length?tail[0]:pts[pts.length-1];
+    ctx.moveTo(lx,ly); ctx.lineTo(fx,fy);
+    ctx.strokeStyle="rgba(255,255,255,.35)"; ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  pts.forEach(([x,y],i)=>{
+    const r = i===0 ? 5 : 3.2;
+    ctx.beginPath(); ctx.arc(x,y,r,0,6.284);
+    ctx.fillStyle = i===0 ? "#F2C14E" : "#FFFFFF";
+    ctx.fill();
+    ctx.lineWidth=1.4; ctx.strokeStyle="rgba(12,15,20,.9)"; ctx.stroke();
+  });
+  ctx.restore();
+}
+window.addEventListener("resize", render);
+
+function toImg(e){
+  const r = cv.getBoundingClientRect();
+  return { x:Math.floor((e.clientX-r.left-S.view.x)/S.view.s),
+           y:Math.floor((e.clientY-r.top -S.view.y)/S.view.s) };
+}
+
+/* ======================= ввод ======================= */
+let drag = null;
+cv.addEventListener("pointermove", e=>{
+  if(!S.layer || (S.tool!=="brush" && S.tool!=="erase")) return;
+  const p=toImg(e);
+  if(p.x<0||p.y<0||p.x>=S.W||p.y>=S.H){ S.brushHover=null; render(); return; }
+  if(!drag || drag.mode!=="paint") S.brushHover={x:p.x,y:p.y,angle:S.brushHover?.angle||0};
+  render();
+});
+cv.addEventListener("pointerleave", ()=>{ if(!drag){ S.brushHover=null; render(); } });
+cv.addEventListener("pointerdown", e=>{
+  if(!S.layer) return;
+  cv.setPointerCapture(e.pointerId);
+  const p = toImg(e);
+  const panning = S.tool==="pan" || e.button===1 || e.shiftKey;
+  if(panning){ drag={mode:"pan", x:e.clientX, y:e.clientY,
+                     ox:S.view.x, oy:S.view.y}; return; }
+  if(p.x<0||p.y<0||p.x>=S.W||p.y>=S.H) return;
+
+  if(S.tool==="wand"){
+    const sub = e.altKey || e.button===2;
+    S.lastWand = {x:p.x, y:p.y, sub, before:S.sel.slice()};
+    wand(p.x,p.y,sub,false);
+  }else if(S.tool==="frame"){
+    drag={mode:"frame", sub:e.altKey||e.button===2, x0:p.x, y0:p.y};
+    S.frame={x0:p.x,y0:p.y,x1:p.x,y1:p.y,sub:drag.sub}; render();
+  }else if(S.tool==="lasso"){
+    if(e.detail>=2 && S.path.length>=3){ closePath(); return; }
+    if(nearFirst(p)){ closePath(); return; }
+    S.altPressed = e.altKey || e.button===2;
+    const q = clampPt(p);
+    addPoint(q);
+    S.hover = q;
+    // нажатие пока считается кликом; ведение включится, только если
+    // курсор уйдёт дальше порога, и тогда free станет true
+    drag = { mode:"lasso", id:e.pointerId, sx:e.clientX, sy:e.clientY,
+             free:false, trail:0 };
+    render();
+  }else{
+    pushHist();
+    const erase = (S.tool==="erase") !== e.altKey;
+    drag = {mode:"paint", erase, last:{x:p.x,y:p.y,angle:S.brushHover?.angle||0}};
+    stampMask(p.x,p.y,erase,drag.last.angle);
+    S.brushHover={x:p.x,y:p.y,angle:drag.last.angle};
+    scheduleSelUI();
+  }
+});
+cv.addEventListener("pointermove", e=>{
+  if(S.tool==="lasso" && S.path.length && !drag){
+    S.hover = clampPt(toImg(e)); render(); return;
+  }
+  if(!drag) return;
+  if(drag.mode==="pan"){
+    S.view.x = drag.ox + (e.clientX-drag.x);
+    S.view.y = drag.oy + (e.clientY-drag.y);
+    render();
+  }else if(drag.mode==="lasso"){
+    if(e.pointerId!==drag.id) return;          // чужой палец на сенсорном экране
+    const p = clampPt(toImg(e));
+    const last = S.path[S.path.length-1];
+    if(!last) return;
+    const r = lassoDecide(drag, e.clientX-drag.sx, e.clientY-drag.sy,
+                          p, last, S.path[0], S.view.s, S.path.length);
+    drag.free = r.free; drag.trail = r.trail;
+    if(!r.free){ S.hover = p; render(); return; }
+    if(r.add) addPoint(p, true);
+    S.hover = p;
+    if(r.close){ closePath(); drag=null; return; }
+    lassoRefresh();
+  }else if(drag.mode==="frame"){
+    const p=toImg(e);
+    S.frame.x1=Math.max(0,Math.min(S.W-1,p.x));
+    S.frame.y1=Math.max(0,Math.min(S.H-1,p.y));
+    render();
+  }else{
+    const p = toImg(e);
+    const angle=paintSegment(drag.last,p,drag.erase);
+    drag.last={x:p.x,y:p.y,angle};
+    S.brushHover={x:p.x,y:p.y,angle};
+    scheduleSelUI();
+  }
+});
+["pointerup","pointercancel"].forEach(ev =>
+  cv.addEventListener(ev, e=>{
+    if(drag && drag.mode==="frame") runFrame();
+    if(drag && drag.mode==="paint") updateSelUI();
+    drag=null; }));
+
+/* Рамка сначала пробегает лучом, потом добавляет выделение.
+   Прежнее выделение не стирается: рамка складывается с ним, а с Alt вычитается. */
+function runFrame(){
+  const f=S.frame; if(!f) return;
+  const x0=Math.min(f.x0,f.x1), x1=Math.max(f.x0,f.x1);
+  const y0=Math.min(f.y0,f.y1), y1=Math.max(f.y0,f.y1);
+  if(x1-x0<3 || y1-y0<3){ S.frame=null; render(); return; }
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  S.scan={x0,y0,x1,y1,sub:f.sub,t0:performance.now(),dur:reduced?0:220};
+  S.frame=null;
+  const tick=t=>{
+    const k=S.scan.dur?Math.min(1,(t-S.scan.t0)/S.scan.dur):1;
+    S.scan.k=k; render();
+    if(k<1){ requestAnimationFrame(tick); return; }
+    pushHist();
+    const v=S.scan.sub?0:255;
+    for(let y=S.scan.y0;y<=S.scan.y1;y++)
+      for(let x=S.scan.x0;x<=S.scan.x1;x++){
+        const i=y*S.W+x;
+        if(S.baseA[i]>8 || S.scan.sub) S.sel[i]=v;
+      }
+    S.scan=null; updateSelUI();
+  };
+  requestAnimationFrame(tick);
+}
+cv.addEventListener("contextmenu", e=>e.preventDefault());
+cv.addEventListener("dblclick", e=>{ if(S.path.length>=3){ e.preventDefault(); closePath(); }});
+
+cv.addEventListener("wheel", e=>{
+  if(!S.layer) return;
+  e.preventDefault();
+  const r = cv.getBoundingClientRect();
+  const mx = e.clientX-r.left, my = e.clientY-r.top;
+  const k = e.deltaY<0 ? 1.12 : 1/1.12;
+  const ns = Math.min(24, Math.max(0.05, S.view.s*k));
+  S.view.x = mx - (mx-S.view.x)*(ns/S.view.s);
+  S.view.y = my - (my-S.view.y)*(ns/S.view.s);
+  S.view.s = ns; render();
+}, {passive:false});
+
+/* ======================= панель ======================= */
+/* Тяжёлые пересчёты не запускаем десятки раз за секунду при движении ползунка. */
+function debounce(fn, ms=100){
+  let t=0;
+  return (...args)=>{ clearTimeout(t); t=setTimeout(()=>fn(...args),ms); };
+}
+const rebuildCompareDebounced = debounce(()=>{
+  buildCompare();
+  if(S.lastWand && S.layer){
+    S.sel.set(S.lastWand.before);
+    wand(S.lastWand.x,S.lastWand.y,S.lastWand.sub,true);
+  }
+},90);
+const applyBackgroundDebounced = debounce(()=>{ if(S.layer) applyBackground(); },120);
+
+document.querySelectorAll(".tool").forEach(b=>{
+  b.addEventListener("click", ()=>{
+    S.tool = b.dataset.tool;
+    if(S.tool!=="lasso") dropPath();
+    document.querySelectorAll(".tool").forEach(o=>
+      o.setAttribute("aria-pressed", String(o===b)));
+    $("#wandOpts").hidden  = S.tool!=="wand";
+    $("#frameOpts").hidden = S.tool!=="frame";
+    $("#lassoOpts").hidden = S.tool!=="lasso";
+    $("#brushOpts").hidden = (S.tool!=="brush" && S.tool!=="erase");
+    S.brushHover=null;
+    cv.style.cursor = S.tool==="pan" ? "grab" : (S.tool==="brush"||S.tool==="erase" ? "none" : "crosshair");
+  });
+});
+
+$("#tol").addEventListener("input", e=>{
+  S.tol = +e.target.value; $("#tolV").textContent = S.tol;
+  // пересчитать последний клик с новым захватом
+  if(S.lastWand && S.layer){
+    S.sel.set(S.lastWand.before);
+    wand(S.lastWand.x, S.lastWand.y, S.lastWand.sub, true);
+  }
+});
+$("#global").addEventListener("change", e=>{
+  S.global = e.target.checked;
+  if(S.lastWand && S.layer){
+    S.sel.set(S.lastWand.before);
+    wand(S.lastWand.x, S.lastWand.y, S.lastWand.sub, true);
+  }
+});
+$("#blur").addEventListener("input", e=>{
+  S.blur = +e.target.value; $("#blurV").textContent = S.blur;
+  rebuildCompareDebounced();
+});
+$("#bsz").addEventListener("input", e=>{
+  S.brush=+e.target.value; $("#bszV").textContent=S.brush; render(); });
+document.querySelectorAll(".shape-btn").forEach(b=>b.addEventListener("click",()=>{
+  S.brushShape=b.dataset.shape;
+  document.querySelectorAll(".shape-btn").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
+  render();
+}));
+$("#feat").addEventListener("input", e=>{
+  S.feather = +e.target.value/10; $("#featV").textContent = S.feather.toFixed(1); });
+$("#bgt").addEventListener("input", e=>{
+  S.bgTol=+e.target.value; $("#bgtV").textContent=S.bgTol;
+  applyBackgroundDebounced(); });
+$("#rmbg").addEventListener("change", e=>{
+  S.bgOn=e.target.checked; if(S.layer) applyBackground(); });
+
+$("#soft").addEventListener("input", e=>{
+  S.soft=+e.target.value; $("#softV").textContent=S.soft+"%"; });
+$("#despeckle").addEventListener("click", ()=>{
+  if(!S.layer) return;
+  pushHist();
+  const n = S.editing ? despeckleAlpha() : despeckle();
+  updateSelUI();
+  toast(n ? "Убрано мелких обрывков: "+n.toLocaleString("ru")+" px"
+          : "Мелких обрывков не нашлось");
+});
+$("#editSave").addEventListener("click", ()=>exitEdit(true));
+$("#editCancel").addEventListener("click", ()=>exitEdit(false));
+function runDelete(){
+  if(!S.editing || !selCount()) return;
+  pushHist();
+  const n=deleteSelected();
+  toast(n ? "Стёрто "+n.toLocaleString("ru")+" px" : "Нечего стирать");
+}
+$("#editCut").addEventListener("click", runDelete);
+$("#editCutTop").addEventListener("click", runDelete);
+$("#editSaveTop").addEventListener("click", ()=>exitEdit(true));
+$("#editCancelTop").addEventListener("click", ()=>exitEdit(false));
+$("#grow").addEventListener("click", ()=>S.layer&&morph(true));
+$("#shrink").addEventListener("click", ()=>S.layer&&morph(false));
+$("#clear").addEventListener("click", ()=>{
+  if(!S.layer) return; pushHist(); S.sel.fill(0); S.lastWand=null;
+  dropPath(); updateSelUI(); });
+["#undo","#undoEdit","#undoTop"].forEach(id=>{
+  const b=$(id); if(b) b.addEventListener("click", undo); });
+["#redo","#redoEdit","#redoTop"].forEach(id=>{
+  const b=$(id); if(b) b.addEventListener("click", redoStep); });
+function undo(){
+  if(!S.hist.length) return;
+  S.redo.push(snapshot());
+  restoreHist(S.hist.pop());
+  histUI(); updateSelUI();
+}
+function redoStep(){
+  if(!S.redo.length) return;
+  S.hist.push(snapshot());
+  restoreHist(S.redo.pop());
+  histUI(); updateSelUI();
+}
+$("#zi").addEventListener("click",()=>{S.view.s*=1.25;render();});
+$("#zo").addEventListener("click",()=>{S.view.s/=1.25;render();});
+$("#zf").addEventListener("click",fitView);
+
+$("#open").addEventListener("click",()=>$("#file").click());
+$("#browse").addEventListener("click",()=>$("#file").click());
+$("#file").addEventListener("change",e=>loadFile(e.target.files[0]));
+
+const stage = $("#stage");
+["dragenter","dragover"].forEach(ev=>stage.addEventListener(ev,e=>{
+  e.preventDefault(); stage.classList.add("over"); }));
+["dragleave","drop"].forEach(ev=>stage.addEventListener(ev,e=>{
+  e.preventDefault(); stage.classList.remove("over"); }));
+stage.addEventListener("drop",e=>loadFile(e.dataTransfer.files[0]));
+window.addEventListener("paste",e=>{
+  const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith("image/"));
+  if(it) loadFile(it.getAsFile());
+});
+$("#magnet").addEventListener("change", e=>{ S.magnet=e.target.checked; });
+$("#magr").addEventListener("input", e=>{
+  S.magR=+e.target.value; $("#magrV").textContent=S.magR; });
+$("#closePath").addEventListener("click", closePath);
+$("#dropPath").addEventListener("click", dropPath);
+
+window.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z"){
+    e.preventDefault(); e.shiftKey ? redoStep() : undo(); return; }
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="y"){
+    e.preventDefault(); redoStep(); return; }
+  if(S.path.length){
+    if(e.key==="Enter"){ e.preventDefault(); closePath(); return; }
+    if(e.key==="Escape"){ e.preventDefault(); dropPath(); return; }
+    if(e.key==="Backspace"){ e.preventDefault();
+      S.path.pop(); pathUI(); render(); return; }
+  }
+  if(S.editing && (e.key==="Delete"||e.key==="Backspace") && !S.path.length){
+    e.preventDefault(); runDelete(); return; }
+  if(e.key==="[") { S.brush=Math.max(3,S.brush-4); $("#bsz").value=S.brush; $("#bszV").textContent=S.brush; render(); }
+  if(e.key==="]") { S.brush=Math.min(140,S.brush+4); $("#bsz").value=S.brush; $("#bszV").textContent=S.brush; render(); }
+});
+
+/* ======================= вырезание детали ======================= */
+const SLOTS = [["top","Верх"],["bottom","Низ"],["shoes","Обувь"],
+               ["headwear","Головной убор"],["other","Другое"]];
+
+$("#cut").addEventListener("click", cutPiece);
+/* Собрать PNG из текущего выделения. Одним и тем же кодом пользуются
+   и «вырезать деталь», и сохранение после правки. */
+function buildFromSelection(){
+  let sx0=S.W, sy0=S.H, sx1=-1, sy1=-1;
+  for(let y=0;y<S.H;y++)for(let x=0;x<S.W;x++)
+    if(S.sel[y*S.W+x]){ if(x<sx0)sx0=x; if(x>sx1)sx1=x; if(y<sy0)sy0=y; if(y>sy1)sy1=y; }
+  if(sx1<0) return;
+
+  // Поле вокруг bounding box не даёт размытию обрезаться у края PNG.
+  const pad=Math.max(2,Math.ceil(S.feather*3));
+  const x0=Math.max(0,sx0-pad), y0=Math.max(0,sy0-pad);
+  const x1=Math.min(S.W-1,sx1+pad), y1=Math.min(S.H-1,sy1+pad);
+  const w=x1-x0+1, h=y1-y0+1;
+
+  const mc=mkCanvas(w,h), mx=mc.getContext("2d");
+  const mim=new ImageData(w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const v=S.sel[(y+y0)*S.W+(x+x0)], j=(y*w+x)*4;
+    mim.data[j]=mim.data[j+1]=mim.data[j+2]=255; mim.data[j+3]=v;
+  }
+  mx.putImageData(mim,0,0);
+  if(S.feather>0){
+    const bc=mkCanvas(w,h), bx=bc.getContext("2d");
+    bx.filter="blur("+S.feather+"px)"; bx.drawImage(mc,0,0);
+    mx.clearRect(0,0,w,h); mx.filter="none"; mx.drawImage(bc,0,0);
+  }
+  const mdata=mx.getImageData(0,0,w,h).data;
+
+  const oc=mkCanvas(w,h), oim=new ImageData(w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const pi=(y+y0)*S.W+(x+x0), si=pi*4, di=(y*w+x)*4;
+    oim.data[di]=S.rgb[si]; oim.data[di+1]=S.rgb[si+1]; oim.data[di+2]=S.rgb[si+2];
+    // baseA уже хранит исходную полупрозрачность и результат удаления фона.
+    oim.data[di+3]=Math.round(mdata[di+3]*(S.baseA[pi]/255));
+  }
+  oc.getContext("2d").putImageData(oim,0,0);
+
+  const guess=(sy0+(sy1-sy0+1)/2)/S.H;
+  const slot=guess<0.17?"headwear":guess<0.55?"top":guess<0.86?"bottom":"shoes";
+  return {url:oc.toDataURL("image/png"), x:x0, y:y0, w, h, slot};
+}
+
+function cutPiece(){
+  const r=buildFromSelection();
+  if(!r) return;
+  S.pieces.push({id:++S.seq, url:r.url, x:r.x, y:r.y, w:r.w, h:r.h, slot:r.slot});
+  pushHist(); S.sel.fill(0); S.lastWand=null; updateSelUI();
+  renderPieces(); toast("Деталь вырезана — она справа");
+}
+
+/* ---------- правка уже вырезанной детали ----------
+   Деталь открывается как обычная картинка, а её содержимое сразу
+   попадает в выделение. Дальше работают те же ластик, палочка и лассо,
+   а «Готово» пересобирает PNG на месте. Ходить в другой редактор не нужно. */
+/* Убрать выделенное из детали. Полутона выделения учитываются,
+   поэтому мягкий край ластика или кисти даёт мягкий срез. */
+function deleteSelected(){
+  let n=0;
+  for(let i=0;i<S.W*S.H;i++){
+    const s=S.sel[i];
+    if(s<=8 || !S.baseA[i]) continue;
+    const nv=Math.round(S.baseA[i]*(255-s)/255);
+    if(nv!==S.baseA[i]){ S.baseA[i]=nv; n++; }
+  }
+  S.sel.fill(0); S.lastWand=null;
+  redrawLayer(); updateSelUI();
+  return n;
+}
+
+/* Мелкие обрывки самой детали: в правке чистим не выделение, а деталь. */
+function despeckleAlpha(){
+  const N=S.W*S.H, lab=new Int32Array(N).fill(-1), st=new Int32Array(N);
+  const sizes=[]; let id=0, best=0;
+  for(let s=0;s<N;s++){
+    if(S.baseA[s]<=8 || lab[s]>=0) continue;
+    let sp=0,cnt=0; st[sp++]=s; lab[s]=id;
+    while(sp>0){
+      const i=st[--sp]; cnt++;
+      const x=i%S.W, y=(i-x)/S.W;
+      const add=j=>{ if(S.baseA[j]>8 && lab[j]<0){ lab[j]=id; st[sp++]=j; } };
+      if(x>0)add(i-1); if(x<S.W-1)add(i+1);
+      if(y>0)add(i-S.W); if(y<S.H-1)add(i+S.W);
+      if(x>0&&y>0)add(i-S.W-1); if(x<S.W-1&&y>0)add(i-S.W+1);
+      if(x>0&&y<S.H-1)add(i+S.W-1); if(x<S.W-1&&y<S.H-1)add(i+S.W+1);
+    }
+    sizes[id]=cnt; if(cnt>best) best=cnt; id++;
+  }
+  if(!id) return 0;
+  const minKeep=Math.max(12, Math.round(best*0.02));
+  let killed=0;
+  for(let i=0;i<N;i++)
+    if(lab[i]>=0 && sizes[lab[i]]<minKeep){ S.baseA[i]=0; killed++; }
+  if(killed) redrawLayer();
+  return killed;
+}
+
+let layerRaf=0;
+function scheduleLayer(){
+  if(layerRaf) return;
+  layerRaf=requestAnimationFrame(()=>{ layerRaf=0; redrawLayer(); });
+}
+
+function enterEdit(p){
+  if(S.editing) return;
+  S.stash={ W:S.W, H:S.H, rgb:S.rgb, cmp:S.cmp, baseA:S.baseA, sel:S.sel,
+            layer:S.layer, over:S.over, hist:S.hist, redo:S.redo, path:S.path,
+            bgOn:S.bgOn, blur:S.blur, view:Object.assign({},S.view) };
+  const img=new Image();
+  img.onload=()=>{
+    setup(img,{keepPieces:true, noBg:true});
+    // Выделение пустое: оно означает «что убрать», как принято везде.
+    S.sel.fill(0);
+    S.editing=p; S.hist=[]; S.redo=[];
+    updateSelUI(); editUI(); histUI(); renderPieces();
+    toast("Правка детали "+p.id);
+  };
+  img.onerror=()=>{ S.stash=null; toast("Не удалось открыть деталь"); };
+  img.src=p.url;
+}
+function exitEdit(save){
+  const p=S.editing;
+  if(!p) return;
+  if(save){
+    S.sel.set(S.baseA);          // сохраняем всё, что уцелело
+    const r=buildFromSelection();
+    if(!r){ toast("Ничего не осталось — деталь не изменена"); }
+    else { p.url=r.url; p.w=r.w; p.h=r.h; }
+  }
+  Object.assign(S, S.stash);
+  S.stash=null; S.editing=null;
+  $("#rmbg").checked=S.bgOn; $("#blur").value=S.blur; $("#blurV").textContent=S.blur;
+  $("#dim").textContent=S.W+"×"+S.H;
+  editUI(); updateSelUI(); histUI(); renderPieces(); fitView();
+  if(save) toast("Деталь обновлена");
+}
+function editUI(){
+  const on=!!S.editing;
+  $("#editBar").hidden=!on;
+  $("#editTop").hidden=!on;
+  if(on){
+    $("#editName").textContent="детали "+S.editing.id;
+    $("#editName2").textContent="детали "+S.editing.id;
+  }
+  $("#cut").hidden=on;
+  $("#open").hidden=on;
+}
+
+function renderPieces(){
+  const list = $("#list"); list.innerHTML="";
+  $("#empty").hidden = S.pieces.length>0;
+  $("#railActs").hidden = S.pieces.length===0;
+  S.pieces.forEach(p=>{
+    const el = document.createElement("div");
+    el.className="piece";
+    const opts = SLOTS.map(([v,t])=>
+      `<option value="${v}"${v===p.slot?" selected":""}>${t}</option>`).join("");
+    const editingThis = !!(S.editing && S.editing.id===p.id);
+    el.innerHTML =
+      `<div class="thumb"><img src="${p.url}" alt=""></div>
+       <div class="meta"><b>Деталь ${p.id}</b>
+         <span class="num">${p.w}×${p.h}</span></div>
+       <select>${opts}</select>
+       <div class="acts"><button class="ed">${editingThis?"Готово":"Править"}</button>
+         <button class="dl">Скачать PNG</button>
+         <button class="del" title="Удалить">✕</button></div>`;
+    if(S.editing && S.editing.id===p.id) el.classList.add("editing");
+    el.querySelector("select").addEventListener("change",e=>p.slot=e.target.value);
+    el.querySelector(".ed").addEventListener("click",
+      ()=> editingThis ? exitEdit(true) : enterEdit(p));
+    el.querySelector(".ed").disabled = !!S.editing && !editingThis;
+    el.querySelector(".dl").addEventListener("click",()=>download(p));
+    el.querySelector(".del").addEventListener("click",()=>{
+      S.pieces = S.pieces.filter(o=>o!==p); renderPieces(); });
+    list.appendChild(el);
+  });
+}
+function fname(p){
+  const t = SLOTS.find(s=>s[0]===p.slot);
+  return `${p.slot}_${p.id}.png`;
+}
+function download(p){
+  const a=document.createElement("a"); a.href=p.url; a.download=fname(p); a.click();
+}
+$("#dlAll").addEventListener("click",()=>{
+  S.pieces.forEach((p,i)=>setTimeout(()=>download(p), i*260));
+});
+$("#dlMan").addEventListener("click",()=>{
+  const man = { canvas:[S.W,S.H], items:S.pieces.map(p=>({
+    file:fname(p), slot:p.slot, x:p.x, y:p.y, w:p.w, h:p.h })) };
+  const blob = new Blob([JSON.stringify(man,null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  const url=URL.createObjectURL(blob);
+  a.href=url; a.download="manifest.json"; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+</script>
+</body>
+</html>
